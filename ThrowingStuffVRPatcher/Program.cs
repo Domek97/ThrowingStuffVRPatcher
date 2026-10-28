@@ -1,55 +1,29 @@
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Synthesis;
 using Mutagen.Bethesda.Skyrim;
-using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Plugins.Aspects;
+using Mutagen.Bethesda.Plugins.Cache;
 using Noggog;
 using Mutagen.Bethesda.FormKeys.SkyrimSE;
-using System.Text.RegularExpressions;
-using Mutagen.Bethesda.Plugins.Aspects;
 
 namespace ThrowingStuffVRPatcher
 {
     public class Program
     {
         public static IEnumerable<DestructionStage>? destructionStages;
-        public static Dictionary<string, string> alcoholDict;
-        public static Dictionary<string, string> glassDict;
-        public static Dictionary<string, string> soupDict;
-        public static Dictionary<string, string> whiteBombBigDict;
-        public static Dictionary<string, string> whiteBombSmallDict;
-        public static Dictionary<string, string> blackBombBigDict;
-        public static Dictionary<string, string> blackBombSmallDict;
-        public static Dictionary<string, string> purseDict;
-        public static Dictionary<string, string> nullwhiteDict;
-        public static Dictionary<string, string> firebombDict;
-        public static Dictionary<string, string> oilbombDict;
-        public static Dictionary<string, string> frostbombDict;
-        public static Dictionary<string, string> shockbombDict;
-        public static Dictionary<string, string> poisonbombDict;
-        public static Dictionary<string, string> potionDict;
-        public static Dictionary<string, string> poisonDict;
-        public static Dictionary<string, string> exclusionsDict;
 
-        static Program() {
-            // Set the static members
-            alcoholDict = new Dictionary<string, string>(); 
-            glassDict = new Dictionary<string, string>(); 
-            soupDict = new Dictionary<string, string>(); 
-            whiteBombBigDict = new Dictionary<string, string>(); 
-            whiteBombSmallDict = new Dictionary<string, string>(); 
-            blackBombBigDict = new Dictionary<string, string>(); 
-            blackBombSmallDict = new Dictionary<string, string>(); 
-            purseDict = new Dictionary<string, string>(); 
-            nullwhiteDict = new Dictionary<string, string>(); 
-            firebombDict = new Dictionary<string, string>(); 
-            oilbombDict = new Dictionary<string, string>(); 
-            frostbombDict = new Dictionary<string, string>(); 
-            shockbombDict = new Dictionary<string, string>(); 
-            poisonbombDict = new Dictionary<string, string>(); 
-            potionDict = new Dictionary<string, string>(); 
-            poisonDict = new Dictionary<string, string>();
-            exclusionsDict = new Dictionary<string, string>();
+        // ThrowStuff_KID.ini marks these keywords with [D]: items that carry them disappear on impact, which needs destruction data.
+        static readonly HashSet<string> destructionKeywords = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "Alcohol", "MaterialGlass", "isSoup", "WhiteDustBombBig", "WhiteDustBombSmall", "BlackDustBombBig", "BlackDustBombSmall",
+            "PurseLarge", "PurseMedium", "PurseSmall", "nullWhite", "FireBomb", "OilBomb", "FrostBomb", "ShockBomb", "PoisonBomb",
+            "isPotion", "IsPoison",
+        };
 
+        record DestructionRule(string Keyword, string ItemType, string[] Names, string[] Exclusions);
+
+        static Program()
+        {
             /////////////////////////////////////////////////////////
             // Destruction Stages
 
@@ -150,313 +124,21 @@ namespace ThrowingStuffVRPatcher
             if (!state.LoadOrder.ContainsKey(ThrowStuff.ModKey))
                 throw new Exception("ERROR: ThrowStuff.esp missing from load order. Check that the esp is enabled.");
 
-            #if DEBUG
+#if DEBUG
             foreach (var mod in state.LoadOrder)
             {
                 Console.WriteLine(mod.Value.ToString());
             }
-            #endif
+#endif
             ////////////////////////////////////////////////////////
             // Read from ThrowStuff_KID.ini
 
+            List<DestructionRule> rules;
             try
             {
                 Console.WriteLine("\n\nTrying to read ThrowStuff_KID.ini from " + state.DataFolderPath);
-                using StreamReader reader = new(state.DataFolderPath + "\\ThrowStuff_KID.ini");
-                Console.WriteLine("Found ThrowStuff_KID.ini");
-                string text = reader.ReadToEnd();
-
-                var sections = text.Split(";");
-                foreach (var section in sections)
-                {
-                    var itemsWithHeader = section.Replace("\r\n", "").Split("Keyword = ");
-                    var items = itemsWithHeader.Skip(1);
-
-                    if (section.StartsWith("[D]Alcohol"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "Alcohol");
-                            } else
-                            {
-                                Program.alcoholDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-                    }
-                    if (section.StartsWith("[D]MaterialGlass"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "MaterialGlass");
-                            }
-                            else
-                            {
-                                Program.glassDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-                    }
-                    if (section.StartsWith("[D]isSoup"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "isSoup");
-                            }
-                            else
-                            {
-                                Program.soupDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-                    }
-                    if (section.StartsWith("[D]WhiteDustBombBig"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "WhiteDustBombBig");
-                            }
-                            else
-                            {
-                                Program.whiteBombBigDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-
-                    }
-                    if (section.StartsWith("[D]WhiteDustBombSmall"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "WhiteDustBombSmall");
-                            }
-                            else
-                            {
-                                Program.whiteBombSmallDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-
-                    }
-                    if (section.StartsWith("[D]BlackDustBombBig"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "BlackDustBombBig");
-                            }
-                            else
-                            {
-                                Program.blackBombBigDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-
-                    }
-                    if (section.StartsWith("[D]BlackDustBombSmall"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "BlackDustBombSmall");
-                            }
-                            else
-                            {
-                                Program.blackBombSmallDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-
-                    }
-                    if (section.StartsWith("[D]PurseLarge"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "PurseLarge");
-                            }
-                            else
-                            {
-                                Program.purseDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-
-                    }
-                    if (section.StartsWith("[D]nullWhite"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "nullWhite");
-                            }
-                            else
-                            {
-                                Program.nullwhiteDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-
-                    }
-                    if (section.StartsWith("[D]FireBomb"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "FireBomb");
-                            }
-                            else
-                            {
-                                Program.firebombDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-
-                    }
-                    if (section.StartsWith("[D]OilBomb"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "OilBomb");
-                            }
-                            else
-                            {
-                                Program.oilbombDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-
-                    }
-                    if (section.StartsWith("[D]FrostBomb"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "FrostBomb");
-                            }
-                            else
-                            {
-                                Program.frostbombDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-
-                    }
-                    if (section.StartsWith("[D]ShockBomb"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "ShockBomb");
-                            }
-                            else
-                            {
-                                Program.shockbombDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-
-                    }
-                    if (section.StartsWith("[D]PoisonBomb"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "PoisonBomb");
-                            }
-                            else
-                            {
-                                Program.poisonbombDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-
-                    }
-                    if (section.StartsWith("[D]isPotion"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "isPotion");
-                            }
-                            else
-                            {
-                                Program.potionDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-
-                    }
-                    if (section.StartsWith("[D]IsPoison"))
-                    {
-                        foreach (string item in items)
-                        {
-                            string itemName = item.Substring(item.IndexOf("|", item.IndexOf("|") + 1) + 1);
-                            string itemType = item.Substring(item.IndexOf("|") + 1, item.LastIndexOf("|") - item.IndexOf("|") - 1);
-                            if (itemName.StartsWith("-"))
-                            {
-                                Program.exclusionsDict.Add(Regex.Replace(itemName, "-", "").ToLower(), "IsPoison");
-                            }
-                            else
-                            {
-                                Program.poisonDict.Add(itemName, itemType);
-                            }
-                        }
-                        continue;
-
-                    }
-                }
+                rules = ReadDestructionRules(state.DataFolderPath + "\\ThrowStuff_KID.ini");
+                Console.WriteLine("Found ThrowStuff_KID.ini with " + rules.Count + " destruction rules");
             }
             catch (IOException e)
             {
@@ -468,420 +150,167 @@ namespace ThrowingStuffVRPatcher
             //////////////////////////////////////////////////////////
             // Begin patch
             // patch onmo coin purse
-            foreach (var floraGetter in state.LoadOrder.PriorityOrder.Flora().WinningContextOverrides())
+            foreach (var floraContext in state.LoadOrder.PriorityOrder.Flora().WinningContextOverrides())
             {
-                if (floraGetter.ModKey == "DropOnDeath.esp" || floraGetter.ModKey == "JS Purses and Septims SE Patch.esp")
+                if (floraContext.ModKey != "DropOnDeath.esp" && floraContext.ModKey != "JS Purses and Septims SE Patch.esp")
                 {
-                    var flora = state.PatchMod.Florae.GetOrAddAsOverride(floraGetter.Record);
+                    continue;
+                }
 
-                    addDestruction(flora);
-
+                var flora = AddDestruction(state.PatchMod, floraContext, "Flora");
+                if (flora != null && floraContext.ModKey == "DropOnDeath.esp")
+                {
                     flora.Keywords ??= new();
-
-                    if (floraGetter.ModKey == "DropOnDeath.esp")
-                    {
-                        flora.Keywords?.Add(ThrowStuff.Keyword.onmoPurse);
-                        if (flora.Keywords.EmptyIfNull().Contains(ThrowStuff.Keyword.onmoPurse))
-                        {
-                            Console.WriteLine("Added keyword \"" + ThrowStuff.Keyword.onmoPurse.ResolveIdentifier(state.LinkCache) + "\" to " + flora?.Name);
-                        }
-                        else
-                        {
-                            Console.WriteLine("Failed to add keyword \"" + ThrowStuff.Keyword.onmoPurse.ToString() + "\" to " + flora?.Name);
-                        }
-                    }
-
-                    if (flora?.Destructible?.Stages.Count == 8)
-                    {
-                        Console.WriteLine("Added destruction to \"" + flora?.Name + "\" from " + floraGetter.ModKey);
-                    }
-                    else
-                    {
-                        Console.WriteLine("Failed to add destruction to Potion/Poison \"" + flora?.Name + "\" from " + floraGetter.ModKey);
-                    }
-
+                    flora.Keywords.Add(ThrowStuff.Keyword.onmoPurse);
+                    Console.WriteLine("Added keyword onmoPurse to \"" + flora.Name + "\" from " + floraContext.ModKey);
                 }
             }
 
             // patch potions/food/drink
-            foreach (var ingestibleGetter in state.LoadOrder.PriorityOrder.Ingestible().WinningContextOverrides())
+            foreach (var ingestibleContext in state.LoadOrder.PriorityOrder.Ingestible().WinningContextOverrides())
             {
-                bool addedDestruction = false;
-                    var ingestible = state.PatchMod.Ingestibles.GetOrAddAsOverride(ingestibleGetter.Record);
-                if (ingestible.Destructible == null)
+                var ingestible = ingestibleContext.Record;
+                if (ingestible.Destructible != null)
                 {
-                    foreach (var keyword in ingestible.Keywords.EmptyIfNull())
-                    {
-                        if (!state.LinkCache.TryResolveIdentifier(Skyrim.Keyword.VendorItemPotion, out var potionKeyword) || !state.LinkCache.TryResolveIdentifier(Skyrim.Keyword.VendorItemPoison, out var poisonKeyword) || !state.LinkCache.TryResolveIdentifier(keyword, out var ourKeyword))
-                        {
-                            Console.WriteLine("Failed to find keywords while checking Ingestible " + ingestible.Name + " from " + ingestibleGetter.ModKey);
-                            // handle if it's not found.
-                            continue;
-                        }
+                    continue;
+                }
 
-                        // Potions/Poisons
-                        if (ingestible.Name?.String != null && ingestible.Name.String.ToLower().Contains("potion") || ingestible.Name?.String != null && ingestible.Name.String.ToLower().Contains("poison")
-                            || ourKeyword == potionKeyword || ourKeyword == poisonKeyword || ingestible.Flags.HasFlag(Ingestible.Flag.Poison) || (!ingestible.Flags.HasFlag(Ingestible.Flag.FoodItem) && !ingestible.Flags.HasFlag(Ingestible.Flag.Medicine)))
-                        {
-                            addDestruction(ingestible);
+                if (IsPotionOrPoison(ingestible))
+                {
+                    AddDestruction(state.PatchMod, ingestibleContext, "Potion/Poison");
+                    continue;
+                }
 
-                            if (ingestible.Destructible?.Stages.Count == 8)
-                            {
-                                Console.WriteLine("Added destruction to Potion/Poison \"" + ingestible.Name + "\" from " + ingestibleGetter.ModKey);
-                            }
-                            else
-                            {
-                                Console.WriteLine("Failed to add destruction to Potion/Poison \"" + ingestible.Name + "\" from " + ingestibleGetter.ModKey);
-                            }
-                            addedDestruction = true;
-                            break;
-                        }
-
-                    }
-                    // Everything else
-                    if (!addedDestruction)
-                    {
-                        patchINIitems(ingestible, ingestibleGetter.ModKey);
-                    }
+                var keyword = FindDestructionKeyword(rules, "Potion", ingestible);
+                if (keyword != null)
+                {
+                    AddDestruction(state.PatchMod, ingestibleContext, "Potion " + keyword);
                 }
             }
 
             // patch ingredients
-            foreach (var ingredientGetter in state.LoadOrder.PriorityOrder.Ingredient().WinningContextOverrides())
+            foreach (var ingredientContext in state.LoadOrder.PriorityOrder.Ingredient().WinningContextOverrides())
             {
-                var ingredient = state.PatchMod.Ingredients.GetOrAddAsOverride(ingredientGetter.Record);
-                if (ingredient.Destructible == null)
+                if (ingredientContext.Record.Destructible == null &&
+                    FindDestructionKeyword(rules, "Ingredient", ingredientContext.Record) is { } keyword)
                 {
-                    patchINIitems(ingredient, ingredientGetter.ModKey);
+                    AddDestruction(state.PatchMod, ingredientContext, "Ingredient " + keyword);
                 }
             }
 
             // patch misc items
-            foreach (var miscItemGetter in state.LoadOrder.PriorityOrder.MiscItem().WinningContextOverrides())
+            foreach (var miscItemContext in state.LoadOrder.PriorityOrder.MiscItem().WinningContextOverrides())
             {
-                var miscItem = state.PatchMod.MiscItems.GetOrAddAsOverride(miscItemGetter.Record);
-
-                if (miscItem.Destructible == null)
+                if (miscItemContext.Record.Destructible == null &&
+                    FindDestructionKeyword(rules, "Misc Item", miscItemContext.Record) is { } keyword)
                 {
-                    patchINIitems(miscItem, miscItemGetter.ModKey);
+                    AddDestruction(state.PatchMod, miscItemContext, "Misc Item " + keyword);
                 }
             }
         }
 
-        static void addDestruction(dynamic myObject)
+        // Reads `Keyword = Keyword|Type|Filters|Traits|Chance` lines for destruction keywords.
+        // Filters are display names: `Name` is exact, `*text` is contained, and a leading `-` excludes; commas separate alternatives.
+        static List<DestructionRule> ReadDestructionRules(string path)
         {
-            myObject.Destructible = new Destructible();
-            myObject.Destructible.Data = new DestructableData();
-            myObject.Destructible.Data.Health = 8;
-            myObject.Destructible.Data.DESTCount = 8;
-            myObject.Destructible.Stages.AddRange(Program.destructionStages.EmptyIfNull());
+            var rules = new List<DestructionRule>();
+            foreach (var line in File.ReadLines(path))
+            {
+                var entry = line.Split('=', 2, StringSplitOptions.TrimEntries);
+                if (entry.Length < 2 || !entry[0].Equals("Keyword", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
 
+                var fields = entry[1].Split('|', StringSplitOptions.TrimEntries);
+                if (!destructionKeywords.Contains(fields[0]))
+                {
+                    continue;
+                }
+
+                var filters = fields.Length > 2 ? fields[2].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [];
+                var names = filters.Where(filter => !filter.StartsWith('-')).ToArray();
+                var traits = fields.Length > 3 ? fields[3] : "";
+                var chance = fields.Length > 4 ? fields[4] : "";
+                if (names.Length == 0 || names.Any(IsOmitted) || filters.Any(filter => filter.Contains('+')) ||
+                    !IsOmitted(traits) || !(IsOmitted(chance) || chance == "100"))
+                {
+                    Console.WriteLine("Skipping unsupported ThrowStuff_KID.ini rule: " + line.Trim());
+                    continue;
+                }
+
+                var exclusions = filters.Where(filter => filter.StartsWith('-')).Select(filter => filter[1..]).ToArray();
+                rules.Add(new DestructionRule(fields[0], fields[1], names, exclusions));
+            }
+            return rules;
+
+            // KID treats empty and NONE fields as omitted.
+            static bool IsOmitted(string field) => field.Length == 0 || field.Equals("NONE", StringComparison.OrdinalIgnoreCase);
         }
 
-        static void patchINIitems<T>(T myObject, ModKey modKey)
-            where T : INamedGetter, ISkyrimMajorRecordGetter, IHasDestructible
+        static string? FindDestructionKeyword(List<DestructionRule> rules, string itemType, ITranslatedNamedGetter item)
         {
-
-            #if DEBUG
-                if (myObject.Name?.Contains("flour", StringComparison.OrdinalIgnoreCase) ?? false)
-                    System.Diagnostics.Debugger.Break();
-            #endif
-            string type = myObject.GetType().ToString().Substring(myObject.GetType().ToString().LastIndexOf(".") + 1);
-            switch (type)
+            var name = item.Name?.String;
+            if (name == null)
             {
-                case "Ingestible":
-                    type = "Potion";
-                    break;
-                case "MiscItem":
-                    type = "Misc Item";
-                    break;
+                return null;
             }
 
-            // Patch Alcohol
-            if (Program.alcoholDict.Any(alcohol => 
-                isValidObject(alcohol, myObject, type, "Alcohol")))
-            {
-                addDestruction(myObject);
-                if (myObject.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " Alcohol \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " Alcohol \"" + myObject.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch Glass
-            if (Program.glassDict.Any(glass =>
-            isValidObject(glass, myObject, type, "MaterialGlass")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " Glass Object \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " Glass Object \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-            }
-
-            // Patch soups
-            if (Program.soupDict.Any(soup =>
-                isValidObject(soup, myObject, type, "isSoup")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " Soup \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " Soup \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch WhiteDustBombBig
-            if (Program.whiteBombBigDict.Any(bomb =>
-                isValidObject(bomb, myObject, type, "WhiteDustBombBig")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " WhiteDustBombBig \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " WhiteDustBombBig \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch WhiteDustBombSmall
-            if (Program.whiteBombSmallDict.Any(bomb =>
-                isValidObject(bomb, myObject, type, "WhiteDustBombSmall")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " WhiteDustBombSmall \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " WhiteDustBombSmall \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch BlackDustBombBig
-            if (Program.blackBombBigDict.Any(bomb =>
-                isValidObject(bomb, myObject, type, "BlackDustBombBig")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " BlackDustBombBig \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " BlackDustBombBig \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch BlackDustBombSmall
-            if (Program.blackBombSmallDict.Any(bomb =>
-                isValidObject(bomb, myObject, type, "BlackDustBombSmall")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " BlackDustBombSmall \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " BlackDustBombSmall \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch Coin purses
-            if (Program.purseDict.Any(purse =>
-                isValidObject(purse, myObject, type, "PurseLarge")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " Coin purse \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " Coin purse \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch nullWhite
-            if (Program.nullwhiteDict.Any(bomb =>
-                isValidObject(bomb, myObject, type, "nullWhite")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " nullWhite \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " nullWhite \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch Firebomb
-            if (Program.firebombDict.Any(bomb =>
-                isValidObject(bomb, myObject, type, "FireBomb")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " Firebomb \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " Firebomb \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch Oilbomb
-            if (Program.oilbombDict.Any(bomb =>
-                isValidObject(bomb, myObject, type, "OilBomb")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " Oilbomb \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " Oilbomb \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch Frostbomb
-            if (Program.frostbombDict.Any(bomb =>
-                isValidObject(bomb, myObject, type, "FrostBomb")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " Frostbomb \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " Frostbomb \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch Shockbomb
-            if (Program.shockbombDict.Any(bomb =>
-                isValidObject(bomb, myObject, type, "ShockBomb")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " Shockbomb \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " Shockbomb \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch Poisonbomb
-            if (Program.poisonbombDict.Any(bomb =>
-                isValidObject(bomb, myObject, type, "PoisonBomb")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " Poisonbomb \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " Poisonbomb \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch Potion
-            if (Program.potionDict.Any(potion =>
-                isValidObject(potion, myObject, type, "isPotion")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " Potion \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " Potion \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
-
-            // Patch Poison
-            if (Program.poisonDict.Any(poison =>
-                isValidObject(poison, myObject, type, "IsPoison")))
-            {
-                addDestruction(myObject);
-                if (myObject?.Destructible?.Stages.Count == 8)
-                {
-                    Console.WriteLine("Added destruction to " + type + " Poison \"" + myObject.Name + "\" from " + modKey);
-                }
-                else
-                {
-                    Console.WriteLine("Failed to add destruction to " + type + " Poison \"" + myObject?.Name + "\" from " + modKey);
-                }
-                return;
-
-            }
+            return rules.FirstOrDefault(rule =>
+                rule.ItemType.Equals(itemType, StringComparison.OrdinalIgnoreCase) &&
+                rule.Names.Any(filter => NameMatches(name, filter)) &&
+                !rule.Exclusions.Any(filter => NameMatches(name, filter)))?.Keyword;
         }
 
-        static bool isValidObject(KeyValuePair<string, string> entry, dynamic myObject, string type, string section)
+        static bool NameMatches(string name, string filter)
         {
-            if (myObject?.Name?.String != null)
+            return filter.StartsWith('*')
+                ? name.Contains(filter[1..], StringComparison.OrdinalIgnoreCase)
+                : name.Equals(filter, StringComparison.OrdinalIgnoreCase);
+        }
+
+        static bool IsPotionOrPoison(IIngestibleGetter ingestible)
+        {
+            var name = ingestible.Name?.String ?? string.Empty;
+            return name.Contains("potion", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("poison", StringComparison.OrdinalIgnoreCase) ||
+                ingestible.Keywords.EmptyIfNull().Any(keyword =>
+                    keyword.FormKey == Skyrim.Keyword.VendorItemPotion.FormKey ||
+                    keyword.FormKey == Skyrim.Keyword.VendorItemPoison.FormKey) ||
+                ingestible.Flags.HasFlag(Ingestible.Flag.Poison) ||
+                (!ingestible.Flags.HasFlag(Ingestible.Flag.FoodItem) && !ingestible.Flags.HasFlag(Ingestible.Flag.Medicine));
+        }
+
+        // Returns the patched override, or null when the override would lose the record's name.
+        static TMajor? AddDestruction<TMajor, TMajorGetter>(
+            ISkyrimMod patchMod,
+            IModContext<ISkyrimMod, ISkyrimModGetter, TMajor, TMajorGetter> context,
+            string label)
+            where TMajor : class, ISkyrimMajorRecord, TMajorGetter, IHasDestructible
+            where TMajorGetter : class, ISkyrimMajorRecordGetter
+        {
+            var name = context.Record switch
             {
-                if (Program.exclusionsDict.TryGetValue(myObject?.Name.String?.ToLower(), out string exclusionType))
-                {
-                    return myObject?.Name?.String != null && (myObject?.Name.String.ToLower().Contains(Regex.Replace(entry.Key.ToLower(), "-|\\+|\\*", "")) && entry.Key.Contains("*") || (entry.Key.ToLower().Equals(myObject?.Name.String.ToLower()))) && entry.Value.Equals(type)
-                    && !(Program.exclusionsDict.ContainsKey(myObject?.Name.String.ToLower()) && exclusionType == section);
-                }
+                ITranslatedNamedGetter named => named.Name,
+                ITranslatedNamedRequiredGetter named => named.Name,
+                _ => null,
+            };
+
+            // A localized name whose string could not be read would be written to the override as an empty name.
+            if (name != null && name.String == null)
+            {
+                Console.WriteLine("Skipped " + label + " " + context.Record.FormKey + " from " + context.ModKey + " because its name could not be read.");
+                return null;
             }
-            return myObject?.Name?.String != null && 
-                (myObject?.Name.String.ToLower().Contains(Regex.Replace(entry.Key.ToLower(), "-|\\+|\\*", "")) && entry.Key.Contains("*") || entry.Key.ToLower().Equals(myObject?.Name.String.ToLower())) && 
-                entry.Value.Equals(type);
+
+            var record = context.GetOrAddAsOverride(patchMod);
+            record.Destructible = new Destructible
+            {
+                Data = new DestructableData { Health = 8, DESTCount = 8 },
+            };
+            record.Destructible.Stages.AddRange(destructionStages.EmptyIfNull());
+            Console.WriteLine("Added destruction to " + label + " \"" + name?.String + "\" from " + context.ModKey);
+            return record;
         }
     }
 }
